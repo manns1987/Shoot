@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PAC-MAN LAN DEATHMATCH</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg:#080a0f; --surface:#0d1117; --surface2:#161b24; --border:#1f2937;
+  --accent:#facc15; --accent2:#f97316; --ghost-col:#a855f7; --pac-col:#facc15;
+  --danger:#ef4444; --success:#22c55e; --text:#e2e8f0; --muted:#64748b;
+  --glow:0 0 20px rgba(250,204,21,0.3); --glow-ghost:0 0 20px rgba(168,85,247,0.3);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Rajdhani',sans-serif}
+body::before{content:'';position:fixed;inset:0;z-index:9999;pointer-events:none;background:repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,0.025) 2px,rgba(0,0,0,0.025) 4px)}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.screen.hidden{display:none!important}
+
+/* CONNECTING */
+#connecting-screen{background:var(--bg)}
+.connecting-text{font-family:'Orbitron',monospace;font-size:16px;letter-spacing:3px;color:var(--muted)}
+.connecting-text span{animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0}}
+
+/* REGISTRATION */
+#reg-screen{background:radial-gradient(ellipse at 50% 30%,#1a1f2e 0%,var(--bg) 70%)}
+.reg-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:48px 56px;width:460px;box-shadow:0 0 60px rgba(250,204,21,0.08),0 24px 48px rgba(0,0,0,0.6);animation:fadeUp 0.5s ease}
+@keyframes fadeUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.reg-title{font-family:'Orbitron',monospace;font-size:13px;letter-spacing:4px;color:var(--muted);text-align:center;margin-bottom:8px}
+.reg-logo{font-family:'Orbitron',monospace;font-size:28px;font-weight:900;text-align:center;margin-bottom:36px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 12px rgba(250,204,21,0.4))}
+.field{margin-bottom:20px}
+.field label{display:block;font-size:12px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.field input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px 16px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:500;outline:none;transition:border-color 0.2s,box-shadow 0.2s}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(250,204,21,0.1)}
+.role-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:28px}
+.role-card{border:2px solid var(--border);border-radius:10px;padding:20px 12px;text-align:center;cursor:pointer;transition:all 0.2s;background:var(--surface2);user-select:none}
+.role-card:hover{border-color:var(--muted)}
+.role-card.selected-pac{border-color:var(--pac-col);background:rgba(250,204,21,0.08);box-shadow:var(--glow)}
+.role-card.selected-ghost{border-color:var(--ghost-col);background:rgba(168,85,247,0.08);box-shadow:var(--glow-ghost)}
+.role-icon{font-size:32px;margin-bottom:8px}
+.role-name{font-family:'Orbitron',monospace;font-size:11px;letter-spacing:2px;font-weight:700}
+.role-desc{font-size:12px;color:var(--muted);margin-top:4px}
+.btn-primary{width:100%;padding:14px;border:none;border-radius:8px;cursor:pointer;font-family:'Orbitron',monospace;font-size:13px;font-weight:700;letter-spacing:2px;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#000;transition:all 0.2s}
+.btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(250,204,21,0.3)}
+.btn-primary:disabled{opacity:0.4;cursor:not-allowed;transform:none;box-shadow:none}
+
+/* LOBBY */
+#lobby-screen{background:radial-gradient(ellipse at 50% 20%,#111827 0%,var(--bg) 70%)}
+.lobby-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:40px 48px;width:700px;box-shadow:0 24px 48px rgba(0,0,0,0.6);animation:fadeUp 0.4s ease}
+.lobby-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:32px}
+.lobby-title{font-family:'Orbitron',monospace;font-size:18px;font-weight:900;color:var(--accent)}
+.lobby-sub{font-size:13px;color:var(--muted);margin-top:4px;letter-spacing:1px}
+.player-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:28px}
+.player-col{background:var(--surface2);border-radius:10px;padding:16px}
+.col-header{font-family:'Orbitron',monospace;font-size:10px;letter-spacing:3px;margin-bottom:12px}
+.col-pac .col-header{color:var(--pac-col)}.col-ghost .col-header{color:var(--ghost-col)}
+.player-tag{display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface);border-radius:6px;margin-bottom:6px;font-size:14px;font-weight:600}
+.player-tag .dot{width:8px;height:8px;border-radius:50%}
+.pac-dot{background:var(--pac-col);box-shadow:0 0 6px var(--pac-col)}
+.ghost-dot{background:var(--ghost-col);box-shadow:0 0 6px var(--ghost-col)}
+.lobby-status{text-align:center;padding:14px;border-radius:8px;font-family:'Orbitron',monospace;font-size:12px;letter-spacing:2px;margin-bottom:20px}
+.status-ok{background:rgba(34,197,94,0.1);border:1px solid var(--success);color:var(--success)}
+.status-waiting{background:rgba(250,204,21,0.08);border:1px solid var(--accent);color:var(--accent)}
+.waiting-dots::after{content:'...';animation:dots 1.2s infinite}
+@keyframes dots{0%{content:'.'}33%{content:'..'}66%{content:'...'}}
+.lobby-your-badge{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:20px;font-size:13px;font-weight:700}
+.badge-pac{background:rgba(250,204,21,0.15);border:1px solid var(--pac-col);color:var(--pac-col)}
+.badge-ghost{background:rgba(168,85,247,0.15);border:1px solid var(--ghost-col);color:var(--ghost-col)}
+
+/* GAME */
+#game-screen{background:var(--bg);flex-direction:column;padding:0}
+.game-hud{width:100%;height:44px;padding:0 16px;background:rgba(13,17,23,0.96);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px;flex-shrink:0;z-index:10}
+.hud-brand{font-family:'Orbitron',monospace;font-size:12px;font-weight:900;color:var(--accent);letter-spacing:2px;white-space:nowrap}
+.hud-timer{font-family:'Orbitron',monospace;font-size:20px;font-weight:900;color:var(--text);min-width:54px;text-align:center}
+.hud-timer.urgent{color:var(--danger);animation:pulse 0.5s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.4}}
+.hud-sep{width:1px;height:20px;background:var(--border);flex-shrink:0}
+.hud-scores{display:flex;gap:10px;flex:1;overflow:hidden}
+.hud-player{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:5px;background:var(--surface2);flex-shrink:0}
+.hud-player .hname{max-width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hud-player .hscore{font-family:'Orbitron',monospace;font-size:10px;color:var(--accent)}
+.lives-row{display:flex;gap:2px}
+.life-pip{width:7px;height:7px;border-radius:50%;background:var(--pac-col)}
+.life-pip.dead{background:var(--border)}
+.hud-right{display:flex;align-items:center;gap:8px;margin-left:auto;flex-shrink:0}
+.fullscreen-btn{background:var(--surface2);border:1px solid var(--border);border-radius:6px;color:var(--muted);font-size:14px;padding:4px 8px;cursor:pointer;transition:all 0.2s}
+.fullscreen-btn:hover{border-color:var(--accent);color:var(--accent)}
+.game-canvas-wrap{flex:1;position:relative;overflow:hidden;width:100%}
+#gameCanvas{position:absolute;top:0;left:0;width:100%;height:100%;display:block}
+
+/* SPECTATOR */
+#spectator-banner{position:fixed;top:52px;left:50%;transform:translateX(-50%);background:rgba(239,68,68,0.15);border:1px solid var(--danger);border-radius:8px;padding:6px 18px;font-family:'Orbitron',monospace;font-size:10px;letter-spacing:2px;color:var(--danger);z-index:50}
+#spectator-banner.hidden{display:none}
+
+/* POWER FLASH */
+#power-flash{position:fixed;inset:0;pointer-events:none;z-index:400;border:5px solid var(--accent);opacity:0;transition:opacity 0.15s;box-shadow:inset 0 0 60px rgba(250,204,21,0.15)}
+#power-flash.active{opacity:1}
+
+/* EVENTS */
+#event-feed{position:fixed;bottom:20px;left:20px;display:flex;flex-direction:column-reverse;gap:6px;pointer-events:none;z-index:100}
+.event-msg{background:rgba(13,17,23,0.92);border:1px solid var(--border);border-radius:6px;padding:6px 12px;font-size:13px;font-weight:600;animation:slideIn 0.3s ease,fadeAway 0.4s ease 2.8s forwards;max-width:320px}
+@keyframes slideIn{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@keyframes fadeAway{from{opacity:1}to{opacity:0}}
+
+/* ADMIN */
+#admin-btn{position:fixed;bottom:20px;right:20px;z-index:650;background:var(--surface2);border:1px solid var(--border);border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;transition:all 0.2s}
+#admin-btn:hover{border-color:var(--accent);box-shadow:var(--glow)}
+#admin-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.75);display:flex;align-items:center;justify-content:center;z-index:700}
+#admin-overlay.hidden{display:none}
+.admin-panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:32px;width:420px;box-shadow:0 24px 48px rgba(0,0,0,0.8);animation:fadeUp 0.3s ease}
+.admin-title{font-family:'Orbitron',monospace;font-size:14px;font-weight:700;color:var(--accent);letter-spacing:3px;margin-bottom:24px;text-align:center}
+.admin-pass-row{display:flex;gap:8px;margin-bottom:20px}
+.admin-pass-row input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;outline:none;transition:border-color 0.2s}
+.admin-pass-row input:focus{border-color:var(--accent)}
+.admin-actions{display:flex;flex-direction:column;gap:10px}
+.btn-admin{padding:12px;border-radius:8px;border:1px solid;cursor:pointer;font-family:'Orbitron',monospace;font-size:11px;letter-spacing:2px;font-weight:700;transition:all 0.2s;background:transparent}
+.btn-start{border-color:var(--success);color:var(--success)}.btn-start:hover{background:rgba(34,197,94,0.1)}
+.btn-reset{border-color:var(--danger);color:var(--danger)}.btn-reset:hover{background:rgba(239,68,68,0.1)}
+.btn-close{border-color:var(--muted);color:var(--muted)}.btn-close:hover{background:rgba(100,116,139,0.1)}
+.kick-section{margin-top:16px}
+.kick-title{font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:8px}
+.kick-list{display:flex;flex-direction:column;gap:6px;max-height:160px;overflow-y:auto}
+.kick-row{display:flex;justify-content:space-between;align-items:center;background:var(--surface2);border-radius:6px;padding:8px 12px}
+.kick-name{font-size:14px;font-weight:600}
+.btn-kick{font-size:11px;color:var(--danger);background:none;border:1px solid var(--danger);border-radius:4px;padding:3px 8px;cursor:pointer}
+.admin-msg{margin-top:12px;text-align:center;font-size:13px;min-height:20px}
+.admin-msg.ok{color:var(--success)}.admin-msg.err{color:var(--danger)}
+
+/* GAME OVER */
+#over-screen{background:rgba(8,10,15,0.96);z-index:500}
+.over-box{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:48px 56px;text-align:center;min-width:440px;animation:fadeUp 0.5s ease;box-shadow:0 32px 64px rgba(0,0,0,0.8)}
+.over-label{font-family:'Orbitron',monospace;font-size:11px;letter-spacing:4px;color:var(--muted);margin-bottom:12px}
+.over-winner{font-family:'Orbitron',monospace;font-size:36px;font-weight:900;margin-bottom:8px}
+.over-winner.pac{color:var(--pac-col);text-shadow:0 0 30px rgba(250,204,21,0.5)}
+.over-winner.ghost{color:var(--ghost-col);text-shadow:0 0 30px rgba(168,85,247,0.5)}
+.over-winner.draw{color:var(--text)}
+.over-reason{font-size:14px;color:var(--muted);margin-bottom:32px;letter-spacing:1px}
+.over-scores{margin-bottom:32px}
+.over-row{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--surface2);border-radius:8px;margin-bottom:6px;font-size:15px;font-weight:600}
+.over-row .sc{font-family:'Orbitron',monospace;font-size:13px;color:var(--accent)}
+.over-actions{display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-bottom:16px}
+.over-admin-input{min-width:180px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--text);font-family:'Rajdhani',sans-serif;font-size:14px;outline:none}
+.over-admin-input:focus{border-color:var(--accent)}
+.over-btn{padding:12px 16px;border-radius:8px;border:1px solid;cursor:pointer;font-family:'Orbitron',monospace;font-size:11px;letter-spacing:2px;font-weight:700;background:transparent;transition:all 0.2s}
+.over-btn.restart{border-color:var(--success);color:var(--success)}
+.over-btn.restart:hover{background:rgba(34,197,94,0.1)}
+.over-btn.admin{border-color:var(--accent);color:var(--accent)}
+.over-btn.admin:hover{background:rgba(250,204,21,0.1)}
+.over-admin-msg{min-height:18px;font-size:13px;color:var(--muted);margin-bottom:10px}
+.over-admin-msg.ok{color:var(--success)}
+.over-admin-msg.err{color:var(--danger)}
+::-webkit-scrollbar{width:4px}::-webkit-scrollbar-track{background:var(--surface2)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+
+<div id="connecting-screen" class="screen">
+  <div class="connecting-text">CONNECTING<span>...</span></div>
+</div>
+
+<div id="reg-screen" class="screen hidden">
+  <div class="reg-box">
+    <div class="reg-title">LAN DEATHMATCH</div>
+    <div class="reg-logo">PAC-MAN ⚡ WARS</div>
+    <div class="field">
+      <label>Your Name</label>
+      <input type="text" id="reg-name" maxlength="20" placeholder="Enter your callsign..." autocomplete="off"/>
+    </div>
+    <div class="role-grid">
+      <div class="role-card" id="card-pac" onclick="selectRole('pacman')">
+        <div class="role-icon">😀</div>
+        <div class="role-name" style="color:var(--pac-col)">PAC-MAN</div>
+        <div class="role-desc">Survive &amp; evade</div>
+      </div>
+      <div class="role-card" id="card-ghost" onclick="selectRole('ghost')">
+        <div class="role-icon">👻</div>
+        <div class="role-name" style="color:var(--ghost-col)">GHOST</div>
+        <div class="role-desc">Hunt &amp; eliminate</div>
+      </div>
+    </div>
+    <button class="btn-primary" id="reg-btn" onclick="register()" disabled>JOIN GAME</button>
+  </div>
+</div>
+
+<div id="lobby-screen" class="screen hidden">
+  <div class="lobby-box">
+    <div class="lobby-header">
+      <div>
+        <div class="lobby-title">GAME LOBBY</div>
+        <div class="lobby-sub">Waiting for players<span class="waiting-dots"></span></div>
+      </div>
+      <div id="my-badge" class="lobby-your-badge"></div>
+    </div>
+    <div class="player-grid">
+      <div class="player-col col-pac"><div class="col-header">😀 PAC-MEN</div><div id="pac-list"></div></div>
+      <div class="player-col col-ghost"><div class="col-header">👻 GHOSTS</div><div id="ghost-list"></div></div>
+    </div>
+    <div id="lobby-status" class="lobby-status status-waiting">Waiting for more players</div>
+  </div>
+</div>
+
+<div id="game-screen" class="screen hidden">
+  <div class="game-hud">
+    <div class="hud-brand">PAC⚡WARS</div>
+    <div class="hud-sep"></div>
+    <div class="hud-timer" id="hud-timer">3:00</div>
+    <div class="hud-sep"></div>
+    <div class="hud-scores" id="hud-scores"></div>
+    <div class="hud-right">
+      <button class="fullscreen-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">⛶</button>
+    </div>
+  </div>
+  <div class="game-canvas-wrap" id="canvas-wrap">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+</div>
+
+<div id="over-screen" class="screen hidden">
+  <div class="over-box">
+    <div class="over-label">MATCH COMPLETE</div>
+    <div class="over-winner" id="over-winner">DRAW</div>
+    <div class="over-reason" id="over-reason"></div>
+    <div class="over-scores" id="over-scores"></div>
+    <div class="over-actions">
+      <input type="password" id="over-admin-pwd" class="over-admin-input" placeholder="Admin password"/>
+      <button class="over-btn restart" onclick="restartMatchFromOver()">RESTART MATCH</button>
+      <button class="over-btn admin" onclick="openAdminFromOver()">OPEN ADMIN PANEL</button>
+    </div>
+    <div class="over-admin-msg" id="over-admin-msg"></div>
+    <p style="color:var(--muted);font-size:13px;letter-spacing:1px">Waiting for admin to reset...</p>
+  </div>
+</div>
+
+<div id="spectator-banner" class="hidden">👁 SPECTATOR MODE</div>
+<div id="power-flash"></div>
+<button id="admin-btn" title="Admin Panel">🔒</button>
+
+<div id="admin-overlay" class="hidden" onclick="closeAdminIfOutside(event)">
+  <div class="admin-panel">
+    <div class="admin-title">⚙ ADMIN PANEL</div>
+    <div class="admin-pass-row"><input type="password" id="admin-pwd" placeholder="Password..."/></div>
+    <div class="admin-actions">
+      <button class="btn-admin btn-start" onclick="adminAction('start')">▶ FORCE START</button>
+      <button class="btn-admin btn-reset" onclick="adminAction('reset')">↺ RESET GAME</button>
+      <button class="btn-admin btn-close" onclick="closeAdmin()">✕ CLOSE</button>
+    </div>
+    <div class="kick-section">
+      <div class="kick-title">Kick Player</div>
+      <div class="kick-list" id="kick-list"></div>
+    </div>
+    <div class="admin-msg" id="admin-msg"></div>
+  </div>
+</div>
+
+<div id="event-feed"></div>
+
+<script>
+'use strict';
+
+// ── CONSTANTS ──────────────────────────────────
+const WS_PORT   = 8765;
+const TILE      = 26;       // world pixel size per tile — camera follows player
+
+// ── STATE ──────────────────────────────────────
+let ws, myWsId, myName, myRole;
+let gamePhase   = 'lobby';
+let players     = {};       // ws_id -> server player state
+let renderState = {};       // ws_id -> interpolation state
+let grid=[], gridCols=0, gridRows=0;
+let pellets     = new Set();
+let timerVal    = 0;
+let isSpectator = false;
+let pacLives    = 3;
+let selectedRole = null;
+let moveRate    = 8;
+let tickRate    = 30;
+
+// Camera (top-left corner in world pixels)
+let camX=0, camY=0;
+
+// Canvas
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+let   animFrame = null;
+
+// Input
+const keysDown = {};
+let movementKeyStack = [];
+let   inputInterval = null;
+
+// Grid image cache
+let gridCanvas=null, gridDirty=true;
+
+function getRenderPos(rs, now) {
+  const stepMs = Math.max(1, (1000 / tickRate) * 1.15);
+  const t = Math.min(1, (now - rs.lastUpdate) / stepMs);
+  return {
+    x: rs.prevX + (rs.curX - rs.prevX) * ease(t),
+    y: rs.prevY + (rs.curY - rs.prevY) * ease(t),
+  };
+}
+
+
+// ── WEBSOCKET ──────────────────────────────────
+function connect() {
+  ws = new WebSocket('ws://' + window.location.hostname + ':' + WS_PORT);
+  ws.onopen    = () => {};
+  ws.onmessage = e => handle(JSON.parse(e.data));
+  ws.onclose   = () => setTimeout(connect, 2000);
+  ws.onerror   = () => ws.close();
+}
+function sendMsg(obj) {
+  if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+}
+
+// ── MESSAGES ───────────────────────────────────
+function handle(msg) {
+  switch(msg.type) {
+    case 'need_registration':
+      gamePhase = msg.phase; show('reg-screen'); break;
+
+    case 'registered':
+    case 'reconnected':
+      myWsId=msg.ws_id; myName=msg.name; myRole=msg.role;
+      pacLives=msg.pac_lives; gamePhase=msg.phase||'lobby';
+      moveRate=msg.move_rate||moveRate;
+      tickRate=msg.tick_rate||tickRate;
+      if (msg.phase==='playing') applyGameStart(msg);
+      else show('lobby-screen');
+      break;
+
+    case 'lobby_update':  updateLobby(msg.lobby, msg.players); break;
+    case 'game_starting': applyGameStart(msg); break;
+    case 'game_tick':     applyTick(msg);      break;
+    case 'game_over':     showGameOver(msg);   break;
+    case 'game_reset':    handleReset();       break;
+    case 'event':         showEvent(msg);      break;
+    case 'kicked':        alert('Kicked by admin.'); location.reload(); break;
+    case 'admin_response': {
+      const el=document.getElementById('admin-msg');
+      el.textContent=msg.msg; el.className='admin-msg '+(msg.ok?'ok':'err');
+      const over=document.getElementById('over-admin-msg');
+      if (over) {
+        over.textContent=msg.msg;
+        over.className='over-admin-msg '+(msg.ok?'ok':'err');
+      }
+      break;
+    }
+  }
+}
+
+// ── REGISTRATION ──────────────────────────────
+function selectRole(role) {
+  selectedRole=role;
+  document.getElementById('card-pac').className  ='role-card'+(role==='pacman'?' selected-pac':'');
+  document.getElementById('card-ghost').className='role-card'+(role==='ghost'?' selected-ghost':'');
+  checkReg();
+}
+document.getElementById('reg-name').addEventListener('input', checkReg);
+document.getElementById('reg-name').addEventListener('keydown', e=>{ if(e.key==='Enter') register(); });
+function checkReg() {
+  document.getElementById('reg-btn').disabled=!(document.getElementById('reg-name').value.trim()&&selectedRole);
+}
+function register() {
+  const name=document.getElementById('reg-name').value.trim();
+  if (!name||!selectedRole) return;
+  sendMsg({type:'register',name,role:selectedRole});
+}
+
+// ── LOBBY ──────────────────────────────────────
+function updateLobby(lobby, arr) {
+  players={};
+  arr.forEach(p=>players[p.ws_id]=p);
+  document.getElementById('pac-list').innerHTML='';
+  document.getElementById('ghost-list').innerHTML='';
+  arr.filter(p=>p.connected).forEach(p=>{
+    const el=document.createElement('div');
+    el.className='player-tag';
+    el.innerHTML=`<span class="dot ${p.role==='pacman'?'pac-dot':'ghost-dot'}"></span><span>${p.name}</span>`;
+    document.getElementById(p.role==='pacman'?'pac-list':'ghost-list').appendChild(el);
+  });
+  const s=document.getElementById('lobby-status');
+  if (lobby.can_start) {
+    s.textContent=`✓ Ready!  ${lobby.pacmen} Pac-Men  vs  ${lobby.ghosts} Ghosts`;
+    s.className='lobby-status status-ok';
+  } else {
+    s.innerHTML='Waiting for players<span class="waiting-dots"></span>';
+    s.className='lobby-status status-waiting';
+  }
+  const b=document.getElementById('my-badge');
+  if (myRole) {
+    b.className='lobby-your-badge '+(myRole==='pacman'?'badge-pac':'badge-ghost');
+    b.textContent=(myRole==='pacman'?'😀':'👻')+' '+myName;
+  }
+  // Kick list
+  const kl=document.getElementById('kick-list');
+  kl.innerHTML='';
+  arr.filter(p=>p.connected).forEach(p=>{
+    const r=document.createElement('div'); r.className='kick-row';
+    r.innerHTML=`<span class="kick-name">${p.role==='pacman'?'😀':'👻'} ${p.name}</span>
+                 <button class="btn-kick" onclick="kickPlayer('${p.name}')">KICK</button>`;
+    kl.appendChild(r);
+  });
+}
+
+// ── GAME START ─────────────────────────────────
+function applyGameStart(msg) {
+  gamePhase='playing';
+  moveRate=msg.move_rate||moveRate;
+  tickRate=msg.tick_rate||tickRate;
+  grid=msg.grid; gridCols=msg.cols; gridRows=msg.rows;
+  pellets=new Set((msg.pellets||[]).map(([r,c])=>r+','+c));
+  players={}; (msg.players||[]).forEach(p=>players[p.ws_id]=p);
+  timerVal=msg.timer||0;
+  gridDirty=true; gridCanvas=null;
+
+  const me=players[myWsId];
+  isSpectator=!me||me.status==='spectator';
+
+  // Seed render state
+  renderState={};
+  Object.values(players).forEach(p=>{
+    const px=(p.x!==undefined ? p.x : p.c) * TILE;
+    const py=(p.y!==undefined ? p.y : p.r) * TILE;
+    renderState[p.ws_id]={
+      prevX:px, prevY:py,
+      curX: px, curY:py,
+      lastUpdate:performance.now(),
+      dx:p.dx||0, dy:p.dy||0
+    };
+  });
+
+  show('game-screen');
+  updateHUD();
+  startInputLoop();
+  document.getElementById('spectator-banner').classList.toggle('hidden',!isSpectator);
+
+  if (animFrame){cancelAnimationFrame(animFrame);animFrame=null;}
+  requestAnimationFrame(()=>{
+    resizeCanvas();
+    // Snap camera to my player immediately
+    if (me) {
+      const mx=(me.x!==undefined ? me.x : me.c) * TILE;
+      const my=(me.y!==undefined ? me.y : me.r) * TILE;
+      camX=mx - canvas.width/2  + TILE/2;
+      camY=my - canvas.height/2 + TILE/2;
+      clampCam();
+    }
+    animFrame=requestAnimationFrame(renderLoop);
+  });
+}
+
+function applyTick(msg) {
+  const now=performance.now();
+  players={}; (msg.players||[]).forEach(p=>players[p.ws_id]=p);
+  if (msg.pellets!==undefined) pellets=new Set(msg.pellets.map(([r,c])=>r+','+c));
+  timerVal=msg.timer||0;
+
+  // Update interpolation targets
+  Object.values(players).forEach(p=>{
+    const rs=renderState[p.ws_id];
+    const nx=(p.x!==undefined ? p.x : p.c)*TILE, ny=(p.y!==undefined ? p.y : p.r)*TILE;
+    if (rs) {
+      const pos=getRenderPos(rs, now);
+      if (rs.curX!==nx || rs.curY!==ny) {
+        rs.prevX=pos.x; rs.prevY=pos.y;
+        rs.curX=nx; rs.curY=ny;
+        rs.lastUpdate=now;
+      }
+      rs.dx=p.dx||0; rs.dy=p.dy||0;
+    } else {
+      renderState[p.ws_id]={prevX:nx,prevY:ny,curX:nx,curY:ny,lastUpdate:now,dx:p.dx||0,dy:p.dy||0};
+    }
+  });
+
+  const me=players[myWsId];
+  if (me) {
+    const wasSpec=isSpectator;
+    isSpectator=me.status==='spectator'||me.status==='lobby';
+    if (!wasSpec&&isSpectator) document.getElementById('spectator-banner').classList.remove('hidden');
+    if (myRole==='pacman') document.getElementById('power-flash').classList.toggle('active',!!me.powered);
+  }
+  updateHUD();
+}
+
+// ── HUD ────────────────────────────────────────
+function fmtTime(s){const m=Math.floor(s/60),sec=Math.floor(s%60);return m+':'+(sec+'').padStart(2,'0')}
+function updateHUD() {
+  const te=document.getElementById('hud-timer');
+  te.textContent=fmtTime(timerVal); te.classList.toggle('urgent',timerVal<=30);
+  const se=document.getElementById('hud-scores');
+  se.innerHTML='';
+  Object.values(players).forEach(p=>{
+    if (!p.connected&&p.status==='lobby') return;
+    const col=p.role==='pacman'?'var(--pac-col)':'var(--ghost-col)';
+    const sfx=p.status==='spectator'?' 👁':p.status==='respawning'?' 💫':'';
+    let lv='';
+    if (p.role==='pacman') for(let i=0;i<pacLives;i++) lv+=`<span class="life-pip${i<(p.lives||0)?'':' dead'}"></span>`;
+    const el=document.createElement('div');
+    el.className='hud-player';
+    el.style.borderLeft='3px solid '+col;
+    el.innerHTML=`<span>${p.role==='pacman'?'😀':'👻'}</span><span class="hname">${p.name}${sfx}</span><span class="lives-row">${lv}</span><span class="hscore">${p.score||0}</span>`;
+    se.appendChild(el);
+  });
+}
+
+// ── CANVAS / CAMERA ────────────────────────────
+function resizeCanvas() {
+  const wrap=document.getElementById('canvas-wrap');
+  canvas.width =wrap.clientWidth  || window.innerWidth;
+  canvas.height=wrap.clientHeight || (window.innerHeight-44);
+}
+function clampCam() {
+  const mx=Math.max(0, gridCols*TILE-canvas.width);
+  const my=Math.max(0, gridRows*TILE-canvas.height);
+  camX=Math.max(0,Math.min(camX,mx));
+  camY=Math.max(0,Math.min(camY,my));
+}
+function lerpCam(tx,ty) {
+  camX+=(tx-camX)*0.1; camY+=(ty-camY)*0.1; clampCam();
+}
+window.addEventListener('resize',()=>{if(gamePhase==='playing')resizeCanvas();});
+
+// ── GRID CACHE ─────────────────────────────────
+function buildGridCache() {
+  if (!grid.length) return;
+  gridCanvas=document.createElement('canvas');
+  gridCanvas.width=gridCols*TILE; gridCanvas.height=gridRows*TILE;
+  const gc=gridCanvas.getContext('2d');
+  const T=TILE;
+  // Background
+  gc.fillStyle='#050709';
+  gc.fillRect(0,0,gridCanvas.width,gridCanvas.height);
+  for (let r=0;r<gridRows;r++) {
+    for (let c=0;c<gridCols;c++) {
+      if (grid[r][c]===1) {
+        const x=c*T, y=r*T;
+        // Wall fill
+        gc.fillStyle='#0c1220';
+        gc.fillRect(x,y,T,T);
+        // Only draw visible edges (avoids inner grid lines on open areas)
+        gc.strokeStyle='#1d4ed8';
+        gc.lineWidth=1.5;
+        // Top edge
+        if (r===0||grid[r-1][c]!==1){gc.beginPath();gc.moveTo(x,y+0.75);gc.lineTo(x+T,y+0.75);gc.stroke();}
+        // Bottom edge
+        if (r===gridRows-1||grid[r+1][c]!==1){gc.beginPath();gc.moveTo(x,y+T-0.75);gc.lineTo(x+T,y+T-0.75);gc.stroke();}
+        // Left edge
+        if (c===0||grid[r][c-1]!==1){gc.beginPath();gc.moveTo(x+0.75,y);gc.lineTo(x+0.75,y+T);gc.stroke();}
+        // Right edge
+        if (c===gridCols-1||grid[r][c+1]!==1){gc.beginPath();gc.moveTo(x+T-0.75,y);gc.lineTo(x+T-0.75,y+T);gc.stroke();}
+      }
+    }
+  }
+  gridDirty=false;
+}
+
+// ── RENDER LOOP ────────────────────────────────
+function renderLoop(ts) {
+  animFrame=requestAnimationFrame(renderLoop);
+  render(ts);
+}
+
+function ease(t){return t<0.5?2*t*t:-1+(4-2*t)*t}  // smoothstep
+
+function render(ts) {
+  if (!grid.length) return;
+  if (gridDirty) buildGridCache();
+  const now=ts || performance.now();
+
+  // Track camera to my player
+  const me=players[myWsId];
+  const meRS=me?renderState[myWsId]:null;
+  if (meRS && me && me.status==='alive') {
+    const pos=getRenderPos(meRS, now);
+    const ix=pos.x;
+    const iy=pos.y;
+    lerpCam(ix-canvas.width/2+TILE/2, iy-canvas.height/2+TILE/2);
+  }
+
+  const ox=Math.round(camX), oy=Math.round(camY);
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.save();
+  ctx.translate(-ox,-oy);
+
+  // 1. Grid
+  if (gridCanvas) ctx.drawImage(gridCanvas,0,0);
+
+  // 2. Power pellets
+  const pulse=0.72+0.28*Math.sin(now/280);
+  ctx.shadowColor='#facc15'; ctx.shadowBlur=14;
+  pellets.forEach(key=>{
+    const [pr,pc]=key.split(',');
+    const px=+pc*TILE+TILE/2, py=+pr*TILE+TILE/2;
+    if (px<ox-TILE||px>ox+canvas.width+TILE) return;
+    if (py<oy-TILE||py>oy+canvas.height+TILE) return;
+    ctx.beginPath();
+    ctx.arc(px,py,TILE*0.27*pulse,0,Math.PI*2);
+    ctx.fillStyle='#facc15'; ctx.fill();
+  });
+  ctx.shadowBlur=0;
+
+  // 3. Players (interpolated)
+  Object.values(players).forEach(p=>{
+    if (p.status==='spectator'||p.status==='lobby') return;
+    const rs=renderState[p.ws_id]; if (!rs) return;
+    const pos=getRenderPos(rs, now);
+    const ix=pos.x;
+    const iy=pos.y;
+    // Cull off-screen
+    if (ix<ox-TILE*2||ix>ox+canvas.width+TILE*2) return;
+    if (iy<oy-TILE*2||iy>oy+canvas.height+TILE*2) return;
+
+    const cx=ix+TILE/2, cy=iy+TILE/2, rad=TILE*0.42;
+    const alpha=p.status==='respawning'
+      ? 0.3+0.65*Math.abs(Math.sin(now/180))
+      : (p.invulnerable ? 0.45+0.55*Math.abs(Math.sin(now/90)) : 1);
+    ctx.globalAlpha=alpha;
+    const isMe=p.ws_id===myWsId;
+
+    if (p.role==='pacman') drawPacman(ctx,cx,cy,rad,rs.dx,rs.dy,p.powered,isMe,now);
+    else                    drawGhost(ctx,cx,cy,rad,p.name,rs.dx,rs.dy,isMe,now);
+
+    ctx.globalAlpha=1;
+
+    // Name tag
+    ctx.font=`600 ${Math.max(10,TILE*0.48)}px Rajdhani,sans-serif`;
+    ctx.textAlign='center';
+    ctx.shadowColor='rgba(0,0,0,0.9)'; ctx.shadowBlur=5;
+    ctx.fillStyle=isMe?'#fff':'rgba(255,255,255,0.65)';
+    ctx.fillText(p.name,cx,iy+TILE+TILE*0.65);
+    ctx.shadowBlur=0;
+  });
+
+  ctx.restore();
+}
+
+// ── DRAW PAC-MAN ───────────────────────────────
+function drawPacman(ctx,cx,cy,rad,dx,dy,powered,isMe,now) {
+  const moving = dx !== 0 || dy !== 0;
+  const mouth=powered?0.07:(0.12+0.1*Math.abs(Math.sin(now/100)));
+  const angle=dirAngle(dx,dy);
+  const bob=moving ? Math.sin(now/120) * rad * 0.08 : 0;
+  const stretch=moving ? 1 + Math.abs(Math.sin(now/120)) * 0.08 : 1;
+  const squash=moving ? 1 - Math.abs(Math.sin(now/120)) * 0.06 : 1;
+  const lean=(dx!==0 ? dx : 0) * 0.08 + (dy!==0 ? dy : 0) * 0.04;
+  ctx.save();
+  ctx.translate(cx,cy + bob);
+  ctx.rotate(lean);
+  ctx.scale(stretch, squash);
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.arc(0,0,rad,angle+mouth,angle+Math.PI*2-mouth);
+  ctx.closePath();
+  const col=powered?'#4ade80':'#facc15';
+  ctx.fillStyle=col;
+  ctx.shadowColor=col; ctx.shadowBlur=isMe?24:12;
+  ctx.fill(); ctx.shadowBlur=0;
+  // Eye dot
+  const ea=angle-Math.PI/4;
+  ctx.beginPath(); ctx.arc(Math.cos(ea)*rad*0.48,Math.sin(ea)*rad*0.48,rad*0.1,0,Math.PI*2);
+  ctx.fillStyle='#000'; ctx.fill();
+  ctx.restore();
+}
+
+// ── DRAW GHOST ─────────────────────────────────
+const GCOLS=['#a855f7','#ec4899','#3b82f6','#06b6d4','#f97316','#10b981','#f43f5e'];
+function drawGhost(ctx,cx,cy,rad,name,dx,dy,isMe,now) {
+  const gc=GCOLS[Math.abs(hash(name))%GCOLS.length];
+  const moving = dx !== 0 || dy !== 0;
+  const floatY = Math.sin(now/180) * rad * 0.12;
+  const sway = moving ? Math.sin(now/220) * 0.05 + dx * 0.04 : Math.sin(now/220) * 0.02;
+  const blink = Math.sin(now/700 + Math.abs(hash(name)) % 10) > 0.97 ? 0.25 : 1;
+  ctx.save();
+  ctx.translate(cx, cy + floatY);
+  ctx.rotate(sway);
+  ctx.beginPath();
+  ctx.arc(0,-rad*0.12,rad,Math.PI,0);
+  const steps=5;
+  for (let i=steps;i>=0;i--) {
+    const wave = Math.sin(now/120 + i * 0.9) * rad * 0.08;
+    const wx=(-rad)+(2*rad/steps)*i;
+    const wy=(rad*0.78)+(i%2===0?rad*0.28:-rad*0.06) + wave;
+    ctx.lineTo(wx,wy);
+  }
+  ctx.closePath();
+  ctx.fillStyle=gc; ctx.shadowColor=gc; ctx.shadowBlur=isMe?26:12;
+  ctx.fill(); ctx.shadowBlur=0;
+  // Sheen
+  const g=ctx.createRadialGradient(-rad*0.25,-rad*0.4,rad*0.05,0,-rad*0.1,rad);
+  g.addColorStop(0,'rgba(255,255,255,0.28)'); g.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=g; ctx.fill();
+  // Eyes
+  const ew=rad*0.28, eh=rad*0.2;
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(-ew,-eh-rad*0.1,rad*0.17,rad*0.21*blink,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(ew,-eh-rad*0.1,rad*0.17,rad*0.21*blink,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#1e3a8a';
+  ctx.beginPath(); ctx.arc(-ew+dx*rad*0.08,-eh-rad*0.1+dy*rad*0.08,rad*0.09,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(ew+dx*rad*0.08,-eh-rad*0.1+dy*rad*0.08,rad*0.09,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function dirAngle(dx,dy){if(dx===1)return 0;if(dx===-1)return Math.PI;if(dy===-1)return Math.PI*1.5;if(dy===1)return Math.PI*0.5;return 0;}
+function hash(s){let h=0;for(let i=0;i<s.length;i++){h=(h<<5)-h+s.charCodeAt(i)|0}return h;}
+
+// ── INPUT ──────────────────────────────────────
+const KEY_MAP={
+  ArrowUp:{dx:0,dy:-1},w:{dx:0,dy:-1},W:{dx:0,dy:-1},
+  ArrowDown:{dx:0,dy:1},s:{dx:0,dy:1},S:{dx:0,dy:1},
+  ArrowLeft:{dx:-1,dy:0},a:{dx:-1,dy:0},A:{dx:-1,dy:0},
+  ArrowRight:{dx:1,dy:0},d:{dx:1,dy:0},D:{dx:1,dy:0},
+};
+
+document.addEventListener('keydown',e=>{
+  const tag=document.activeElement&&document.activeElement.tagName;
+  if (tag==='INPUT'||tag==='TEXTAREA') return;
+  const isMoveKey = !!KEY_MAP[e.key];
+  keysDown[e.key]=true;
+  if (isMoveKey) {
+    movementKeyStack = movementKeyStack.filter(k => k !== e.key);
+    movementKeyStack.push(e.key);
+  }
+  if (KEY_MAP[e.key]&&gamePhase==='playing') {
+    e.preventDefault();
+    if (!isSpectator) sendMsg({type:'move',dx:KEY_MAP[e.key].dx,dy:KEY_MAP[e.key].dy});
+  }
+});
+document.addEventListener('keyup',e=>{
+  delete keysDown[e.key];
+  movementKeyStack = movementKeyStack.filter(k => k !== e.key);
+});
+
+function startInputLoop() {
+  if (inputInterval) clearInterval(inputInterval);
+  // Repeat-send the most recent movement key so queued turns win immediately.
+  inputInterval=setInterval(()=>{
+    if (gamePhase!=='playing'||isSpectator) return;
+    const activeKey = movementKeyStack[movementKeyStack.length - 1];
+    const dir = activeKey ? KEY_MAP[activeKey] : null;
+    if (dir) sendMsg({type:'move',dx:dir.dx,dy:dir.dy});
+  },50);
+}
+
+// ── GAME OVER ──────────────────────────────────
+function showGameOver(msg) {
+  gamePhase='ended';
+  if (animFrame){cancelAnimationFrame(animFrame);animFrame=null;}
+  const el=document.getElementById('over-winner');
+  const reasons={timer:"Time's up — majority wins",ghosts_win_elimination:'All Pac-Men eliminated!',pacmen_win_elimination:'All Ghosts eliminated!'};
+  if (msg.winner==='pacmen'){el.textContent='😀 PAC-MEN WIN';el.className='over-winner pac';}
+  else if (msg.winner==='ghosts'){el.textContent='👻 GHOSTS WIN';el.className='over-winner ghost';}
+  else{el.textContent='DRAW';el.className='over-winner draw';}
+  document.getElementById('over-reason').textContent=reasons[msg.reason]||'';
+  const se=document.getElementById('over-scores');
+  se.innerHTML='';
+  (msg.players||[]).sort((a,b)=>(b.score||0)-(a.score||0)).forEach(p=>{
+    const r=document.createElement('div'); r.className='over-row';
+    r.innerHTML=`<span>${p.role==='pacman'?'😀':'👻'} ${p.name}</span><span class="sc">${p.score||0} pts</span>`;
+    se.appendChild(r);
+  });
+  show('over-screen');
+}
+
+function handleReset() {
+  gamePhase='lobby'; players={}; renderState={};
+  grid=[]; gridCols=0; gridRows=0; pellets=new Set();
+  gridDirty=true; gridCanvas=null; isSpectator=false;
+  movementKeyStack=[];
+  myWsId=myName=myRole=selectedRole=null;
+  document.getElementById('power-flash').classList.remove('active');
+  document.getElementById('spectator-banner').classList.add('hidden');
+  if (animFrame){cancelAnimationFrame(animFrame);animFrame=null;}
+  if (inputInterval){clearInterval(inputInterval);inputInterval=null;}
+  show('reg-screen');
+  document.getElementById('reg-name').value='';
+  document.getElementById('card-pac').className='role-card';
+  document.getElementById('card-ghost').className='role-card';
+  document.getElementById('reg-btn').disabled=true;
+}
+
+// ── EVENTS ─────────────────────────────────────
+function showEvent(msg) {
+  const feed=document.getElementById('event-feed');
+  const el=document.createElement('div'); el.className='event-msg';
+  if (msg.event==='pac_eliminated'){el.style.borderLeft='3px solid var(--danger)';el.textContent='💀 '+msg.victim+' eliminated by '+msg.by;}
+  else if (msg.event==='pac_hit'){el.style.borderLeft='3px solid var(--accent2)';el.textContent='💥 '+msg.victim+' hit by '+msg.by+' — '+msg.lives+' lives left';}
+  else if (msg.event==='ghost_eaten'){el.style.borderLeft='3px solid var(--success)';el.textContent='✨ '+msg.by+' ate ghost '+msg.victim+'!';}
+  else if (msg.event==='late_join'){el.style.borderLeft='3px solid var(--accent)';el.textContent='Late join: '+msg.player+' joined as '+(msg.role==='pacman'?'Pac-Man':'Ghost')+' with '+msg.shield+'s shield';}
+  feed.prepend(el);
+  setTimeout(()=>el.remove(),3400);
+}
+
+// ── ADMIN ──────────────────────────────────────
+document.getElementById('admin-btn').onclick=()=>{
+  document.getElementById('admin-overlay').classList.remove('hidden');
+  document.getElementById('admin-msg').textContent='';
+};
+function closeAdmin(){document.getElementById('admin-overlay').classList.add('hidden');}
+function closeAdminIfOutside(e){if(e.target===document.getElementById('admin-overlay'))closeAdmin();}
+function adminAction(a){sendMsg({type:'admin',action:a,password:document.getElementById('admin-pwd').value});}
+function kickPlayer(n){sendMsg({type:'admin',action:'kick',target:n,password:document.getElementById('admin-pwd').value});}
+function syncAdminPasswords(){
+  const overPwd=document.getElementById('over-admin-pwd');
+  const adminPwd=document.getElementById('admin-pwd');
+  if (overPwd && adminPwd && overPwd.value && !adminPwd.value) adminPwd.value=overPwd.value;
+  if (overPwd && adminPwd && adminPwd.value && !overPwd.value) overPwd.value=adminPwd.value;
+}
+function openAdminFromOver(){
+  syncAdminPasswords();
+  document.getElementById('admin-overlay').classList.remove('hidden');
+  document.getElementById('admin-msg').textContent='Use RESTART MATCH to keep current players, or RESET GAME for a full reset.';
+}
+function restartMatchFromOver(){
+  syncAdminPasswords();
+  document.getElementById('over-admin-msg').textContent='';
+  adminAction('restart');
+}
+
+// ── FULLSCREEN ─────────────────────────────────
+function toggleFullscreen(){
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+document.addEventListener('fullscreenchange',()=>{if(gamePhase==='playing')setTimeout(resizeCanvas,100);});
+
+// ── SCREEN SWITCHER ────────────────────────────
+const SCREENS=['connecting-screen','reg-screen','lobby-screen','game-screen','over-screen'];
+function show(id){SCREENS.forEach(s=>document.getElementById(s).classList.toggle('hidden',s!==id));}
+
+// ── INIT ───────────────────────────────────────
+connect();
+</script>
+</body>
+</html>
